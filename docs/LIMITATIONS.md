@@ -4,7 +4,7 @@
 - **Live collection evidence:** GitHub Actions run [46266722261](https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46266722261) completed successfully for 2026-11-26 and the workflow reported all five configured sources passing the current Stage 1 checks.
 - **Offline Python tests:** the Python test workflow completed successfully with 11 tests in the run recorded at [46266667632](https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46266667632).
 - **MTO parser:** the observed type-20 record shape is validated as seven fields. This is a structural check, not proof that every business field is correct.
-- **Android archive integrity:** the importer now requires a non-empty ZIP, manifest.json, a successful validation_summary.json, and a matching SHA-256 for every successful source listed in the manifest. Android CI is added to compile, run importer unit tests and publish a debug APK artifact; its first run must pass before Android is considered verified.
+- **Android archive integrity:** the importer now requires a non-empty ZIP, manifest.json, a successful validation_summary.json, and a matching SHA-256 for every successful source listed in the manifest. Android CI run [46268328251](https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46268328251) completed its importer unit tests, debug APK build and artifact upload successfully. The APK artifact is available for 14 days.
 
 ## Remaining limitations
 - **NSE URL drift:** the successful run proves the configured URLs worked for 2026-11-26. It does not guarantee future URL stability or availability on every trading day.
