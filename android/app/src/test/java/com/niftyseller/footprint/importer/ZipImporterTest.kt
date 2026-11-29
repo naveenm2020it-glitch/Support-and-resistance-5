@@ -47,11 +47,11 @@ class ZipImporterTest {
     @Test
     fun rejectsPackageMissingParticipantOi() {
         val csv = "SYMBOL,SERIES,QTY\\nNIFTY,XX,10\\n"
-        val zip = createArchive(csv, sha256(csv.toByteArray()), omittedRawKey = "participant_oi")
+        val zip = createArchive(csv, sha256(csv.toByteArray()), omittedManifestKey = "participant_oi")
         val result = ZipImporter.importZip(zip)
         assertFalse(result.ok)
-        assertTrue(result.message.contains("participant_oi", ignoreCase = true) ||
-            result.message.contains("missing", ignoreCase = true))
+        assertTrue(result.message.contains("exactly the five", ignoreCase = true) ||
+            result.message.contains("participant_oi", ignoreCase = true))
         zip.delete()
     }
 
@@ -85,11 +85,12 @@ class ZipImporterTest {
         csv: String,
         expectedHash: String,
         omittedRawKey: String? = null,
+        omittedManifestKey: String? = null,
         manifestTradeDate: String = "2026-11-26",
         summaryTradeDate: String = "2026-11-26"
     ): File {
         val hash = sha256(csv.toByteArray())
-        val sources = keys.joinToString(",") { key ->
+        val sources = keys.filterNot { it == omittedManifestKey }.joinToString(",") { key ->
             val sourceHash = if (key == "cm_udiff") expectedHash else hash
             """{"key":"$key","ok":true,"file":"$key.csv","size":${csv.toByteArray().size},"sha256":"$sourceHash"}"""
         }
