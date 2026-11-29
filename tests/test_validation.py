@@ -61,4 +61,4 @@ def test_mto_rejects_missing_security_rows():
 def test_mto_rejects_short_type20_record():
     mto = "20,1,RELIANCE\n"
     result = validate_mto_bytes(mto.encode(), _spec("security_deliverable"))
-    assert not result.ok and "row shape differs" in " ".join(result.errors)
+    assert not result.ok and "six-field numeric layout" in " ".join(result.errors)
