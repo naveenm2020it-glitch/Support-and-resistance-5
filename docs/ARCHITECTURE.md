@@ -33,4 +33,4 @@ No option-chain interpretation, seller-position scoring, support/resistance zone
 ## Verification references
 - Live five-source collection for 2026-11-26: https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46266722261
 - Python offline tests (11 passed): https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46266667632
-- Android build/test automation: .github/workflows/android-build.yml (first run pending).
+- Android importer unit tests and debug APK build: https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46268328251 (passed).
