@@ -1,7 +1,7 @@
-"""Source registry for the five Stage 1 NSE sources.
+"""Source registry for the five Stage 1 NSE EOD sources.
 
-URL templates use {yyyymmdd} and {ddmmyyyy}. Templates are tried in order;
-the first response that validates wins.
+Templates are tried in order. Keep URL changes isolated to this registry.
+The first live Actions run after a URL change is the definitive reachability check.
 """
 from dataclasses import dataclass
 from typing import Tuple
@@ -44,6 +44,8 @@ SOURCES: Tuple[SourceSpec, ...] = (
         display_name="F&O Participant-wise Open Interest",
         category="participant",
         url_templates=(
+            "https://nsearchives.nseindia.com/content/fo/fao_participant_oi_{ddmmyyyy}.csv",
+            "https://nsearchives.nseindia.com/content/fo/faoparticipantwiseopeninterest{ddmmyyyy}.csv",
             "https://archives.nseindia.com/content/nsccl/fao_participant_oi_{ddmmyyyy}.csv",
         ),
         required_header_tokens=("Client Type", "Future Index Long"),
