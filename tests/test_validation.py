@@ -52,7 +52,7 @@ def test_mto_validates_actual_seven_field_nse_record():
            "20,1,RELIANCE,EQ,1000,800,80.00\n")
     result = validate_mto_bytes(mto.encode(), _spec("security_deliverable"))
     assert result.ok and result.rows == 1
-    assert "seven-field NSE layout" in result.header
+    assert "first_type20_rows=" in result.diagnostic and "RELIANCE" in result.diagnostic
 
 
 def test_mto_rejects_missing_security_rows():
