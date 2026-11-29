@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -26,9 +28,11 @@ import com.niftyseller.footprint.model.SessionFootprint
 import com.niftyseller.footprint.orchestrator.DownloadOrchestrator
 import kotlinx.coroutines.launch
 import java.io.File
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.time.temporal.TemporalAdjusters
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,6 +68,14 @@ private fun AutoDownloadScreen() {
     var showExpiryPicker by remember { mutableStateOf(false) }
     val busy = state is DownloadState.Downloading || state is DownloadState.Filtering || state is DownloadState.Resolving
 
+    fun autoLoadExpiry(baseDate: LocalDate) {
+        expiryInput = baseDate.with(TemporalAdjusters.nextOrSame(DayOfWeek.TUESDAY)).toString()
+    }
+
+    LaunchedEffect(Unit) {
+        if (expiryInput.isBlank()) autoLoadExpiry(LocalDate.now())
+    }
+
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("Download verified daily Releases from GitHub", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
@@ -76,18 +88,20 @@ private fun AutoDownloadScreen() {
             modifier = Modifier.fillMaxWidth().clickable { showEndDatePicker = true }
         )
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = expiryInput,
-                onValueChange = { expiryInput = it },
-                label = { Text("Option expiry (YYYY-MM-DD / DD-MMM-YYYY)") },
-                singleLine = true,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = { showExpiryPicker = true }) { Text("Calendar") }
-        }
+        OutlinedTextField(
+            value = expiryInput,
+            onValueChange = { expiryInput = it },
+            label = { Text("Option expiry (auto-loaded, editable)") },
+            singleLine = true,
+            trailingIcon = {
+                IconButton(onClick = { showExpiryPicker = true }) {
+                    Icon(Icons.Default.DateRange, contentDescription = "Pick expiry date")
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
         Text(
-            "Select the actual NSE expiry date. No weekday-based expiry is assumed.",
+            "Defaults to the next Tuesday. Verify holiday-adjusted NSE expiry; edit if needed.",
             style = MaterialTheme.typography.bodySmall
         )
         Spacer(Modifier.height(8.dp))
@@ -141,7 +155,9 @@ private fun AutoDownloadScreen() {
             confirmButton = {
                 TextButton(onClick = {
                     datePickerState.selectedDateMillis?.let {
-                        endDateInput = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()
+                        val selectedDate = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+                        endDateInput = selectedDate.toString()
+                        autoLoadExpiry(selectedDate)
                     }
                     showEndDatePicker = false
                 }) { Text("OK") }
