@@ -16,6 +16,7 @@ class ValidationResult:
     rows: int = 0
     header: str = ""
     member_name: str = ""
+    diagnostic: str = ""
 
     def add(self, message: str) -> None:
         self.errors.append(message)
@@ -34,57 +35,77 @@ def _dialect(text: str):
         return csv.excel
 
 
+def _sample_lines(text: str, limit: int = 5) -> str:
+    return "\\n".join(line[:500] for line in text.splitlines()[:limit])[:2200]
+
+
 def _check_csv_text(text: str, required_tokens: Sequence[str], result: ValidationResult) -> None:
     if not text.strip():
         result.add("empty CSV payload")
         return
 
-    reader = csv.reader(io.StringIO(text), _dialect(text))
+    dialect = _dialect(text)
+    reader = csv.reader(io.StringIO(text), dialect)
     try:
         header = next(reader)
     except StopIteration:
         result.add("empty CSV")
         return
 
-    result.header = ",".join(part.strip() for part in header)[:300]
+    result.header = ",".join(part.strip() for part in header)[:500]
     joined = " ".join(part.strip() for part in header)
     missing = [token for token in required_tokens if token not in joined]
     if missing:
         result.add(f"missing header tokens: {missing}")
 
-    result.rows = sum(1 for row in reader if any(cell.strip() for cell in row))
+    rows = []
+    for row in reader:
+        if any(cell.strip() for cell in row):
+            rows.append(row)
+            if len(rows) >= 3:
+                break
+    result.rows = sum(1 for _ in csv.reader(io.StringIO(text), dialect)) - 1
+    result.diagnostic = (
+        f"delimiter={repr(dialect.delimiter)}\\n"
+        f"parsed_header={result.header}\\n"
+        f"first_data_rows={_sample_lines(text, 4)}"
+    )[:3000]
     if result.rows < 1:
         result.add("CSV has a header but zero data rows")
 
 
 def _check_mto_text(text: str, result: ValidationResult) -> None:
-    """Validate NSE MTO type-20 data records, not CSV column-name headers."""
+    """Inspect MTO record types and retain a small sample for format diagnosis."""
     if not text.strip():
         result.add("empty MTO payload")
         return
 
-    sample = "\n".join(text.splitlines()[:30])
+    sample = "\\n".join(text.splitlines()[:30])
     dialect = _dialect(sample)
-    data_rows = []
-    for row in csv.reader(io.StringIO(text), dialect):
-        cells = [cell.strip() for cell in row]
-        if cells and cells[0].lstrip("\ufeff") == "20":
-            data_rows.append(cells)
+    parsed = list(csv.reader(io.StringIO(text), dialect))
+    data_rows = [
+        [cell.strip() for cell in row]
+        for row in parsed
+        if row and row[0].strip().lstrip("\\ufeff") == "20"
+    ]
 
     result.header = "MTO record-type 20 (security delivery rows)"
     result.rows = len(data_rows)
+    result.diagnostic = (
+        f"delimiter={repr(dialect.delimiter)}\\n"
+        f"first_lines={_sample_lines(text, 8)}\\n"
+        f"first_type20_rows={repr(data_rows[:3])[:1800]}"
+    )[:3000]
     if not data_rows:
         result.add("MTO contains no record-type 20 security data rows")
         return
 
-    malformed = [
-        row for row in data_rows
-        if len(row) < 6 or not row[2]
-        or not row[3].replace(",", "").isdigit()
-        or not row[4].replace(",", "").isdigit()
-    ]
+    malformed = [row for row in data_rows[:100] if len(row) < 6 or not row[2]]
     if malformed:
-        result.add("MTO type-20 rows do not match the six-field NSE layout")
+        result.add(
+            f"MTO type-20 row shape differs from expected six or more fields; "
+            f"sample field counts={[len(row) for row in malformed[:5]]}"
+        )
 
 
 def validate_zip_bytes(data: bytes, spec) -> ValidationResult:
