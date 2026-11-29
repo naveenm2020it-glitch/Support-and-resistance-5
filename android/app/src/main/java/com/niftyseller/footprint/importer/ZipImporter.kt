@@ -10,7 +10,7 @@ import java.util.zip.ZipInputStream
  * Every raw source listed in manifest.json must be present and match its SHA-256.
  */
 object ZipImporter {
-    fun import(zipFile: File): ImportResult = try {
+    fun importZip(zipFile: File): ImportResult = try {
         require(zipFile.isFile && zipFile.length() >= 4) { "Selected file is empty or missing" }
         val entries = mutableListOf<EntryInfo>()
         val hashesByName = mutableMapOf<String, String>()
