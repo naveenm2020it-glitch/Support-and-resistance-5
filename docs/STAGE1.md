@@ -28,7 +28,7 @@
 ## Verification evidence
 - Live Stage 1 run for 2026-11-26: [GitHub Actions run 46266722261](https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46266722261) — successful, all five configured sources passed the implemented checks.
 - Python offline tests: [GitHub Actions run 46266667632](https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46266667632) — 11 tests passed.
-- Android build/test: automated workflow added at .github/workflows/android-build.yml; awaiting its first completed run.
+- Android importer unit tests, debug APK build and artifact upload: [GitHub Actions run 46268328251](https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46268328251) — build and tests passed; APK artifact uploaded.
 
 ## Explicit exclusions
 No 22-session historical batch, 17+4+1 session analysis, options-chain interpretation, CE/PE aggregation, seller footprint calculations, support/resistance levels, ML, predictions, broker integration or trade execution are part of this Stage 1 implementation. Those require separate Stage 2/3 requirements.
