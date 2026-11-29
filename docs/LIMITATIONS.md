@@ -19,4 +19,4 @@
 - **No trading functionality:** this project does not submit orders or provide investment advice.
 
 ## Audit boundary
-The new repository cannot prove that the separate legacy MarketIntelligence repository was never modified. That requires a trusted pre-audit commit SHA or dated snapshot to compare against. No claim of an independently verified zero-change audit is made here.
+The current legacy MarketIntelligence main head is ba2df1c77ad2e846dc8983b9cd902473a8e53c07 (2026-11-27T22:49:34Z). A recursive comparison of the current trees found no identical Git blob SHA shared between the 2,073 legacy files and the 32 new-project files, including across different paths. This supports that no byte-for-byte file was copied into the new repository. It does not prove the legacy repository was unchanged after the original audit because the trusted pre-audit commit SHA was not supplied; therefore historical zero-change status remains unverified.
