@@ -1,3 +1,4 @@
+# Python
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -5,8 +6,20 @@ __pycache__/
 venv/
 ENV/
 out/
+*.log
+
+# Android
 android/.gradle/
+android/build/
+android/app/build/
 android/local.properties
-android/**/build/
-.idea/
+android/.idea/
+*.iml
+*.apk
+*.keystore
+
+# OS / IDE
 .DS_Store
+Thumbs.db
+.vscode/
+.idea/
