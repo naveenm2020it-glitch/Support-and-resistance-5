@@ -87,7 +87,7 @@ def download_one(session, spec, trade_date: date, raw_dir: Path):
 
 
 def _write_json(path: Path, payload) -> None:
-    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + chr(10), encoding="utf-8")
 
 
 def main(argv=None) -> int:
@@ -158,7 +158,7 @@ def main(argv=None) -> int:
                 }
                 _write_json(out_dir / "validation_summary.json", failure)
                 (out_dir / "FAILED").write_text(
-                    "Stage 1 collection failed; see validation_summary.json\\n",
+                    "Stage 1 collection failed; see validation_summary.json" + chr(10),
                     encoding="utf-8",
                 )
                 log.error("No candidate trading date validated all five sources.")
@@ -175,7 +175,7 @@ def main(argv=None) -> int:
             )
             _write_json(out_dir / "manifest.json", packaged["manifest"])
             _write_json(out_dir / "validation_summary.json", packaged["summary"])
-            (out_dir / ".resolved_date").write_text(resolved + "\\n", encoding="utf-8")
+            (out_dir / ".resolved_date").write_text(resolved + chr(10), encoding="utf-8")
             log.info("Packaged %s (%d validated sources)", output_zip, len(chosen_results))
             return 0
     finally:

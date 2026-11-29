@@ -33,7 +33,7 @@ def _check_csv_text(text: str, required_tokens: Sequence[str], result: Validatio
         return
 
     try:
-        dialect = csv.Sniffer().sniff(text[:8192], delimiters=",;\\t|")
+        dialect = csv.Sniffer().sniff(text[:8192], delimiters=",;\t|")
     except csv.Error:
         dialect = csv.excel
 
