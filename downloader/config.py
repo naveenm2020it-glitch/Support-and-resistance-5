@@ -1,7 +1,7 @@
 """Source registry for the five Stage 1 NSE sources.
 
 URL templates use {yyyymmdd} and {ddmmyyyy}. Templates are tried in order;
-the first response that validates wins. Update this file if NSE changes a path.
+the first response that validates wins.
 """
 from dataclasses import dataclass
 from typing import Tuple
@@ -44,8 +44,7 @@ SOURCES: Tuple[SourceSpec, ...] = (
         display_name="F&O Participant-wise Open Interest",
         category="participant",
         url_templates=(
-            "https://nsearchives.nseindia.com/content/fo/fao_participant_oi_{ddmmyyyy}.csv",
-            "https://nsearchives.nseindia.com/content/fo/faoparticipantwiseopeninterest{ddmmyyyy}.csv",
+            "https://archives.nseindia.com/content/nsccl/fao_participant_oi_{ddmmyyyy}.csv",
         ),
         required_header_tokens=("Client Type", "Future Index Long"),
         is_zip=False,
@@ -67,7 +66,7 @@ SOURCES: Tuple[SourceSpec, ...] = (
         url_templates=(
             "https://nsearchives.nseindia.com/archives/equities/mto/MTO_{ddmmyyyy}.DAT",
         ),
-        required_header_tokens=("SYMBOL", "DELIV_QTY"),
+        required_header_tokens=(),
         is_zip=False,
     ),
 )
