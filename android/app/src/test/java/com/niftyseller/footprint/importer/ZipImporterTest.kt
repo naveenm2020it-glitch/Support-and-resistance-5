@@ -13,7 +13,7 @@ class ZipImporterTest {
 
     @Test
     fun verifiesManifestHashForEverySource() {
-        val csv = "SYMBOL,SERIES,QTY\nNIFTY,XX,10\n"
+        val csv = "SYMBOL,SERIES,QTY\\nNIFTY,XX,10\\n"
         val zip = createArchive(csv, sha256(csv.toByteArray()))
         val result = ZipImporter.importZip(zip)
         assertTrue(result.message, result.ok)
@@ -23,7 +23,7 @@ class ZipImporterTest {
 
     @Test
     fun rejectsSourceHashMismatch() {
-        val zip = createArchive("SYMBOL,SERIES,QTY\nNIFTY,XX,10\n", "0".repeat(64))
+        val zip = createArchive("SYMBOL,SERIES,QTY\\nNIFTY,XX,10\\n", "0".repeat(64))
         val result = ZipImporter.importZip(zip)
         assertFalse(result.ok)
         assertTrue(result.message.contains("SHA-256 mismatch"))
@@ -35,7 +35,7 @@ class ZipImporterTest {
         val zip = File.createTempFile("stage1-no-manifest", ".zip")
         ZipOutputStream(zip.outputStream()).use { output ->
             output.putNextEntry(ZipEntry("raw/nse.csv"))
-            output.write("A,B\n1,2\n".toByteArray())
+            output.write("A,B\\n1,2\\n".toByteArray())
             output.closeEntry()
         }
         val result = ZipImporter.importZip(zip)
@@ -44,18 +44,61 @@ class ZipImporterTest {
         zip.delete()
     }
 
-    private fun createArchive(csv: String, expectedHash: String): File {
+    @Test
+    fun rejectsPackageMissingParticipantOi() {
+        val csv = "SYMBOL,SERIES,QTY\\nNIFTY,XX,10\\n"
+        val zip = createArchive(csv, sha256(csv.toByteArray()), omittedRawKey = "participant_oi")
+        val result = ZipImporter.importZip(zip)
+        assertFalse(result.ok)
+        assertTrue(result.message.contains("participant_oi", ignoreCase = true) ||
+            result.message.contains("missing", ignoreCase = true))
+        zip.delete()
+    }
+
+    @Test
+    fun rejectsPackageWithMismatchedTradeDates() {
+        val csv = "SYMBOL,SERIES,QTY\\nNIFTY,XX,10\\n"
+        val zip = createArchive(
+            csv,
+            sha256(csv.toByteArray()),
+            manifestTradeDate = "2026-01-01",
+            summaryTradeDate = "2026-01-02"
+        )
+        val result = ZipImporter.importZip(zip)
+        assertFalse(result.ok)
+        assertTrue(result.message.contains("trade dates do not match", ignoreCase = true))
+        zip.delete()
+    }
+
+    @Test
+    fun rejectsPackageWhereSummaryClaimsOkButFileMissing() {
+        val csv = "SYMBOL,SERIES,QTY\\nNIFTY,XX,10\\n"
+        val zip = createArchive(csv, sha256(csv.toByteArray()), omittedRawKey = "participant_oi")
+        val result = ZipImporter.importZip(zip)
+        assertFalse(result.ok)
+        assertTrue(result.message.contains("missing", ignoreCase = true) ||
+            result.message.contains("participant_oi", ignoreCase = true))
+        zip.delete()
+    }
+
+    private fun createArchive(
+        csv: String,
+        expectedHash: String,
+        omittedRawKey: String? = null,
+        manifestTradeDate: String = "2026-11-26",
+        summaryTradeDate: String = "2026-11-26"
+    ): File {
         val hash = sha256(csv.toByteArray())
         val sources = keys.joinToString(",") { key ->
             val sourceHash = if (key == "cm_udiff") expectedHash else hash
             """{"key":"$key","ok":true,"file":"$key.csv","size":${csv.toByteArray().size},"sha256":"$sourceHash"}"""
         }
         val summarySources = keys.joinToString(",") { key -> """{"key":"$key","ok":true}""" }
-        val manifest = """{"trade_date":"2026-11-26","sources":[$sources]}"""
-        val summary = """{"trade_date":"2026-11-26","ok":true,"missing":[],"sources":[$summarySources]}"""
+        val manifest = """{"trade_date":"$manifestTradeDate","sources":[$sources]}"""
+        val summary = """{"trade_date":"$summaryTradeDate","ok":true,"missing":[],"sources":[$summarySources]}"""
         val zip = File.createTempFile("stage1-import", ".zip")
         ZipOutputStream(zip.outputStream()).use { output ->
-            keys.forEach { key -> writeEntry(output, "raw/$key.csv", csv) }
+            keys.filterNot { it == omittedRawKey }.forEach { key -> writeEntry(output, "raw/$key.csv", csv) }
             writeEntry(output, "manifest.json", manifest)
             writeEntry(output, "validation_summary.json", summary)
         }
