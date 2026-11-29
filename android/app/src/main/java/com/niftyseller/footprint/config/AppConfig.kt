@@ -1,7 +1,7 @@
 package com.niftyseller.footprint.config
 
 object AppConfig {
-    const val REPO_OWNER = "naveen2020it-glitch"
+    const val REPO_OWNER = "naveenm2020it-glitch"
     const val REPO_NAME = "Support-and-resistance-5"
     const val RELEASE_TAG_PREFIX = "nse-stage1-"
     const val ASSET_NAME_PREFIX = "nifty-seller-footprint-"
