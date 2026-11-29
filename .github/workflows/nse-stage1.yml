@@ -1,0 +1,73 @@
+name: NSE Stage 1 Downloader
+
+on:
+  schedule:
+    - cron: "30 14 * * 1-5" # 20:00 IST, Monday-Friday
+  workflow_dispatch:
+    inputs:
+      target_date:
+        description: "Target trading date YYYY-MM-DD (blank = current India date)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Run Stage 1 downloader
+        id: run
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p out
+          ARGS=(--out-dir out)
+          if [ -n "${{ inputs.target_date }}" ]; then
+            ARGS+=(--date "${{ inputs.target_date }}")
+          fi
+          python -m downloader.nse_downloader "${ARGS[@]}" 2>&1 | tee out.log
+          status=${PIPESTATUS[0]}
+          echo "exit=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+
+      - name: Upload run artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nse-stage1-${{ github.run_id }}
+          path: |
+            out/
+            out.log
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Publish or update GitHub Release
+        if: steps.run.outputs.exit == '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          DATE=$(cat out/.resolved_date)
+          TAG="nse-stage1-$DATE"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "out/nifty-seller-footprint-$DATE.zip" "out/manifest.json" "out/validation_summary.json" --clobber
+            gh release edit "$TAG" --title "NSE Stage 1 $DATE" --notes "Validated Stage 1 collection for $DATE. All five configured sources passed Stage 1 validation."
+          else
+            gh release create "$TAG" "out/nifty-seller-footprint-$DATE.zip" "out/manifest.json" "out/validation_summary.json" --title "NSE Stage 1 $DATE" --notes "Validated Stage 1 collection for $DATE. All five configured sources passed Stage 1 validation."
+          fi
