@@ -1,0 +1,82 @@
+name: NSE Stage 1 Backfill
+
+on:
+  workflow_dispatch:
+    inputs:
+      from_date:
+        description: "Start date YYYY-MM-DD (inclusive)"
+        required: true
+        type: string
+      to_date:
+        description: "End date YYYY-MM-DD (inclusive)"
+        required: true
+        type: string
+      delay_seconds:
+        description: "Delay between candidate dates"
+        required: false
+        default: "8"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Validate date range
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${{ inputs.from_date }}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
+          [[ "${{ inputs.to_date }}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
+          [[ "${{ inputs.delay_seconds }}" =~ ^[0-9]+$ ]]
+          (( ${{ inputs.delay_seconds }} >= 1 && ${{ inputs.delay_seconds }} <= 60 ))
+          [[ "${{ inputs.from_date }}" < "${{ inputs.to_date }}" || "${{ inputs.from_date }}" == "${{ inputs.to_date }}" ]]
+      - name: Download exact trading dates and publish validated releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FROM_DATE: ${{ inputs.from_date }}
+          TO_DATE: ${{ inputs.to_date }}
+          DELAY_SECONDS: ${{ inputs.delay_seconds }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          current="$FROM_DATE"
+          while [[ "$current" < "$TO_DATE" || "$current" == "$TO_DATE" ]]; do
+            weekday=$(date -d "$current" +%u)
+            if (( weekday <= 5 )); then
+              echo "=== Requested date: $current ==="
+              if python -m downloader.nse_downloader --out-dir "out/$current" --date "$current"; then
+                resolved=$(cat "out/$current/.resolved_date")
+                if [[ "$resolved" != "$current" ]]; then
+                  echo "No exact EOD data for $current; downloader resolved $resolved. Not publishing a duplicate date."
+                else
+                  tag="nse-stage1-$resolved"
+                  if gh release view "$tag" >/dev/null 2>&1; then
+                    echo "Release $tag already exists; leaving it unchanged."
+                  else
+                    gh release create "$tag" \
+                      "out/$current/nifty-seller-footprint-$resolved.zip" \
+                      "out/$current/manifest.json" \
+                      "out/$current/validation_summary.json" \
+                      --title "NSE Stage 1 $resolved" \
+                      --notes "Validated five-source NSE EOD collection for $resolved."
+                  fi
+                fi
+              else
+                echo "Collection failed for $current; see the run log."
+              fi
+            fi
+            current=$(date -d "$current + 1 day" +%Y-%m-%d)
+            sleep "$DELAY_SECONDS"
+          done
