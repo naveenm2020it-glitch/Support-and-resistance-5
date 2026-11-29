@@ -30,13 +30,13 @@ def _looks_like_html(data: bytes) -> bool:
 
 def _dialect(text: str):
     try:
-        return csv.Sniffer().sniff(text[:8192], delimiters=",;\\t|")
+        return csv.Sniffer().sniff(text[:8192], delimiters=",;\t|")
     except csv.Error:
         return csv.excel
 
 
 def _sample_lines(text: str, limit: int = 5) -> str:
-    return "\\n".join(line[:500] for line in text.splitlines()[:limit])[:2200]
+    return "\n".join(line[:500] for line in text.splitlines()[:limit])[:2200]
 
 
 def _check_csv_text(text: str, required_tokens: Sequence[str], result: ValidationResult) -> None:
@@ -66,8 +66,8 @@ def _check_csv_text(text: str, required_tokens: Sequence[str], result: Validatio
                 break
     result.rows = sum(1 for _ in csv.reader(io.StringIO(text), dialect)) - 1
     result.diagnostic = (
-        f"delimiter={repr(dialect.delimiter)}\\n"
-        f"parsed_header={result.header}\\n"
+        f"delimiter={repr(dialect.delimiter)}\n"
+        f"parsed_header={result.header}\n"
         f"first_data_rows={_sample_lines(text, 4)}"
     )[:3000]
     if result.rows < 1:
@@ -80,30 +80,35 @@ def _check_mto_text(text: str, result: ValidationResult) -> None:
         result.add("empty MTO payload")
         return
 
-    sample = "\\n".join(text.splitlines()[:30])
+    sample = "\n".join(text.splitlines()[:30])
     dialect = _dialect(sample)
     parsed = list(csv.reader(io.StringIO(text), dialect))
     data_rows = [
         [cell.strip() for cell in row]
         for row in parsed
-        if row and row[0].strip().lstrip("\\ufeff") == "20"
+        if row and row[0].strip().lstrip("\ufeff") == "20"
     ]
 
     result.header = "MTO record-type 20 (security delivery rows)"
     result.rows = len(data_rows)
     result.diagnostic = (
-        f"delimiter={repr(dialect.delimiter)}\\n"
-        f"first_lines={_sample_lines(text, 8)}\\n"
+        f"delimiter={repr(dialect.delimiter)}\n"
+        f"first_lines={_sample_lines(text, 8)}\n"
         f"first_type20_rows={repr(data_rows[:3])[:1800]}"
     )[:3000]
     if not data_rows:
         result.add("MTO contains no record-type 20 security data rows")
         return
 
-    malformed = [row for row in data_rows[:100] if len(row) < 6 or not row[2]]
+    malformed = [
+        row for row in data_rows[:100]
+        if len(row) < 6 or not row[2]
+        or not row[3].replace(",", "").isdigit()
+        or not row[4].replace(",", "").isdigit()
+    ]
     if malformed:
         result.add(
-            f"MTO type-20 row shape differs from expected six or more fields; "
+            "MTO type-20 rows do not match the expected six-field numeric layout; "
             f"sample field counts={[len(row) for row in malformed[:5]]}"
         )
 
