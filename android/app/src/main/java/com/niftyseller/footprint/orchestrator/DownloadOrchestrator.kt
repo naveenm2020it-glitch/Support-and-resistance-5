@@ -49,7 +49,14 @@ class DownloadOrchestrator(private val client: GitHubClient = GitHubClient()) {
                 if (footprint == null) skipped += "${release.date}: no NIFTY contracts for expiry $expiry"
                 else footprints += footprint.copy(date = release.date)
             }
-            val result = DownloadState.Done(footprints.sortedBy { it.date }, skipped)
+            if (skipped.isNotEmpty() || footprints.size != sessions) {
+                return@withContext fail(
+                    "Incomplete history: analyzed ${footprints.size}/$sessions sessions. " +
+                        skipped.take(5).joinToString("; "),
+                    emit
+                )
+            }
+            val result = DownloadState.Done(footprints.sortedBy { it.date }, emptyList())
             emit(result)
             result
         } catch (exception: Exception) {
