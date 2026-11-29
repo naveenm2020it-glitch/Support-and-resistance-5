@@ -1,4 +1,4 @@
-"""Strict response validation: ZIP integrity, CSV headers, row count and HTML detection."""
+"""Strict response validation for NSE CSV, ZIP and record-oriented MTO files."""
 import csv
 import io
 import zipfile
@@ -27,17 +27,19 @@ def _looks_like_html(data: bytes) -> bool:
     return any(head.startswith(prefix) for prefix in HTML_PREFIXES)
 
 
+def _dialect(text: str):
+    try:
+        return csv.Sniffer().sniff(text[:8192], delimiters=",;\\t|")
+    except csv.Error:
+        return csv.excel
+
+
 def _check_csv_text(text: str, required_tokens: Sequence[str], result: ValidationResult) -> None:
     if not text.strip():
         result.add("empty CSV payload")
         return
 
-    try:
-        dialect = csv.Sniffer().sniff(text[:8192], delimiters=",;\t|")
-    except csv.Error:
-        dialect = csv.excel
-
-    reader = csv.reader(io.StringIO(text), dialect)
+    reader = csv.reader(io.StringIO(text), _dialect(text))
     try:
         header = next(reader)
     except StopIteration:
@@ -50,10 +52,39 @@ def _check_csv_text(text: str, required_tokens: Sequence[str], result: Validatio
     if missing:
         result.add(f"missing header tokens: {missing}")
 
-    rows = sum(1 for row in reader if any(cell.strip() for cell in row))
-    result.rows = rows
-    if rows < 1:
+    result.rows = sum(1 for row in reader if any(cell.strip() for cell in row))
+    if result.rows < 1:
         result.add("CSV has a header but zero data rows")
+
+
+def _check_mto_text(text: str, result: ValidationResult) -> None:
+    """Validate NSE MTO type-20 data records, not CSV column-name headers."""
+    if not text.strip():
+        result.add("empty MTO payload")
+        return
+
+    sample = "\n".join(text.splitlines()[:30])
+    dialect = _dialect(sample)
+    data_rows = []
+    for row in csv.reader(io.StringIO(text), dialect):
+        cells = [cell.strip() for cell in row]
+        if cells and cells[0].lstrip("\ufeff") == "20":
+            data_rows.append(cells)
+
+    result.header = "MTO record-type 20 (security delivery rows)"
+    result.rows = len(data_rows)
+    if not data_rows:
+        result.add("MTO contains no record-type 20 security data rows")
+        return
+
+    malformed = [
+        row for row in data_rows
+        if len(row) < 6 or not row[2]
+        or not row[3].replace(",", "").isdigit()
+        or not row[4].replace(",", "").isdigit()
+    ]
+    if malformed:
+        result.add("MTO type-20 rows do not match the six-field NSE layout")
 
 
 def validate_zip_bytes(data: bytes, spec) -> ValidationResult:
@@ -71,12 +102,10 @@ def validate_zip_bytes(data: bytes, spec) -> ValidationResult:
             if bad_member is not None:
                 result.add(f"corrupt ZIP member: {bad_member}")
                 return result
-
             csv_members = [name for name in archive.namelist() if name.lower().endswith(".csv")]
             if not csv_members:
                 result.add("ZIP contains no .csv member")
                 return result
-
             member = csv_members[0]
             result.member_name = member
             csv_text = archive.read(member).decode("utf-8-sig", errors="replace")
@@ -85,7 +114,6 @@ def validate_zip_bytes(data: bytes, spec) -> ValidationResult:
                 result.add(f"rows {result.rows} < required {spec.min_rows}")
     except (zipfile.BadZipFile, OSError, RuntimeError) as exc:
         result.add(f"ZIP validation error: {exc}")
-
     return result
 
 
@@ -94,9 +122,18 @@ def validate_csv_bytes(data: bytes, spec) -> ValidationResult:
     if _looks_like_html(data):
         result.add("payload is HTML/XML, not CSV (possible NSE error response)")
         return result
+    _check_csv_text(data.decode("utf-8-sig", errors="replace"), spec.required_header_tokens, result)
+    if result.rows < spec.min_rows:
+        result.add(f"rows {result.rows} < required {spec.min_rows}")
+    return result
 
-    csv_text = data.decode("utf-8-sig", errors="replace")
-    _check_csv_text(csv_text, spec.required_header_tokens, result)
+
+def validate_mto_bytes(data: bytes, spec) -> ValidationResult:
+    result = ValidationResult(ok=True)
+    if _looks_like_html(data):
+        result.add("payload is HTML/XML, not an MTO DAT report")
+        return result
+    _check_mto_text(data.decode("utf-8-sig", errors="replace"), result)
     if result.rows < spec.min_rows:
         result.add(f"rows {result.rows} < required {spec.min_rows}")
     return result
