@@ -7,6 +7,8 @@ import downloader.nse_downloader as downloader
 class FakeResponse:
     def __init__(self, content: bytes):
         self.content = content
+        self.status_code = 200
+        self.headers = {"Content-Type": "text/plain"}
 
 
 def test_fails_visibly_when_a_source_is_invalid(tmp_path):
