@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -79,14 +80,29 @@ private fun AutoDownloadScreen() {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("Download verified daily Releases from GitHub", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = endDateInput,
-            onValueChange = {},
-            label = { Text("End date (YYYY-MM-DD)") },
-            readOnly = true,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().clickable { showEndDatePicker = true }
-        )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = endDateInput,
+                onValueChange = {},
+                label = { Text("End date (YYYY-MM-DD)") },
+                readOnly = true,
+                singleLine = true,
+                trailingIcon = {
+                    IconButton(onClick = { showEndDatePicker = true }) {
+                        Icon(Icons.Default.DateRange, contentDescription = "Pick end date")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showEndDatePicker = true }
+            )
+        }
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = expiryInput,
