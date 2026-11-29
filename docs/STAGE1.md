@@ -1,34 +1,43 @@
-# Stage 1 Scope and Acceptance Criteria
+# Stage 1 — Scope, Acceptance and Gate
 
 ## In scope
-- A configurable registry for five NSE EOD report sources.
-- Date-formatted official NSE URL templates with fallback templates where specified.
-- Bounded retry/backoff for transient failures and support for Retry-After.
-- Detection of HTML error payloads, ZIP integrity checks, expected CSV header-token checks, minimum row-count checks and the observed seven-field MTO type-20 record structure.
-- One daily ZIP for one date, with original source responses, manifest, validation summary and SHA-256 digests.
-- GitHub Actions manual dispatch and weekday schedule.
-- 30-day workflow artifact retention and a GitHub Release on complete success only.
-- Android local ZIP import, manifest SHA-256 verification and CSV header/row preview.
-- Offline Python unit tests and Android importer unit tests.
 
-## Acceptance criteria
-1. Each source is fetched for the same candidate date.
-2. A source is accepted only when its payload and configured header/row checks pass.
-3. The downloader may step back through earlier weekdays when a date is incomplete. It must never mix source files from different dates into one package.
-4. If no candidate date has all five valid sources, the process exits non-zero and writes FAILED plus a diagnostic validation_summary.json.
-5. A successful output ZIP contains the original validated source responses, manifest.json and validation_summary.json.
-6. The manifest includes source URL, validation status, row count, header preview, original filename, file size and SHA-256 where a file was accepted.
-7. GitHub Actions uploads logs/diagnostics for both successful and failed runs.
-8. A GitHub Release is created or updated only after a successful complete collection.
-9. Android import rejects an empty/invalid ZIP, missing manifest/summary, unsuccessful summary, missing source files and SHA-256 mismatches.
-10. Android import displays archive entries, calculated SHA-256 hashes and available CSV header/row previews.
-11. The Android CI workflow runs importer unit tests and builds a debug APK. The first successful CI run is required before Android build acceptance is marked complete.
-12. The Android app does not fetch data from NSE.
+- Download five official NSE EOD sources from a GitHub Ubuntu runner.
+- Validate ZIP integrity, payload type, configured header tokens, minimum data rows and the MTO type-20 record shape.
+- Resolve one common trade date on which all five sources validate.
+- Package the original source files with manifest.json and validation_summary.json.
+- Publish the ZIP as a GitHub Release only after complete success.
+- Import a user-selected ZIP locally in Android through the Storage Access Framework; show entries, SHA-256 values and CSV previews.
+- Run offline Python tests and Android importer unit tests/build in CI.
+
+## Out of scope
+
+- Seller-footprint analytics and option-chain interpretation.
+- CE/PE aggregation, seller-position scoring, support/resistance zones and seller-exit risk.
+- Predictions, signals or accuracy claims.
+- Live/intraday data or phone-side NSE download.
+- Historical 22-session collection (17 prior completed sessions + 4 recent completed sessions + selected EOD session, plus any separately approved buffer date). This is a separate approved collection requirement, not part of the single-date Stage 1 downloader.
+
+## Acceptance criteria — Stage 1 is complete only when every item is evidenced
+
+| # | Acceptance criterion | Current evidence/status |
+|---|---|---|
+| 1 | New repository contains the complete project tree and support files | Present; current tree also includes Android/Python CI and importer tests |
+| 2 | pytest -q passes with zero failures | Passed: 11 tests in Actions run 46266722261 |
+| 3 | Live Actions workflow succeeds and logs five <key>: OK lines for one date | Passed: run 46266722261; all five reported OK for 2026-11-26 |
+| 4 | Release nse-stage1-YYYY-MM-DD exists with ZIP and both JSON assets | Passed: nse-stage1-2026-11-26 has the ZIP, manifest and validation summary |
+| 5 | ZIP contains five raw source files plus manifest and validation summary | Package was produced with five validated sources; archive entry listing has not yet been independently captured as acceptance evidence |
+| 6 | Validation summary has ok:true, missing:[], and five successful source entries | Workflow succeeded with all five sources; JSON content should be inspected and attached as explicit evidence before final sign-off |
+| 7 | Manifest records one trade date and five source hashes/sizes | Manifest asset is published; its full contents have not yet been independently checked against the ZIP |
+| 8 | APK builds, imports the actual Release ZIP and displays entries matching the manifest | APK build and importer unit tests passed in run 46268328251; actual Release ZIP import/device comparison is still pending |
+| 9 | Limitations are reviewed against real run | Reviewed and recorded in docs/LIMITATIONS.md |
 
 ## Verification evidence
-- Live Stage 1 run for 2026-11-26: [GitHub Actions run 46266722261](https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46266722261) — successful, all five configured sources passed the implemented checks.
-- Python offline tests: [GitHub Actions run 46266667632](https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46266667632) — 11 tests passed.
-- Android importer unit tests, debug APK build and artifact upload: [GitHub Actions run 46268328251](https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46268328251) — build and tests passed; APK artifact uploaded.
 
-## Explicit exclusions
-No 22-session historical batch, 17+4+1 session analysis, options-chain interpretation, CE/PE aggregation, seller footprint calculations, support/resistance levels, ML, predictions, broker integration or trade execution are part of this Stage 1 implementation. Those require separate Stage 2/3 requirements.
+- Live collection: [Actions run 46266722261](https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46266722261) — all five configured sources passed for 2026-11-26; Release published.
+- Python tests: 11 passed in the live workflow run above.
+- Android importer tests, debug APK build and artifact upload: [Actions run 46268328251](https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46268328251) — successful.
+
+## Gate
+
+Do not begin Stage 2 implementation until all nine acceptance criteria are checked with evidence and the Stage 1 gate is explicitly approved. A green build alone does not satisfy the data-package and on-device import criteria.
