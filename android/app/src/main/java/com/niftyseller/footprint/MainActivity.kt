@@ -65,7 +65,7 @@ fun ImportScreen() {
                         source.copyTo(destination)
                     }
                 }
-                result = ZipImporter.import(temporaryFile)
+                result = ZipImporter.importZip(temporaryFile)
             } catch (exception: Exception) {
                 result = ImportResult(
                     ok = false,
