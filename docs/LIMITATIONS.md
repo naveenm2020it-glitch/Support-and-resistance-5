@@ -1,12 +1,22 @@
 # Stage 1 Limitations
 
-- **NSE URL drift:** URL templates are configuration assumptions and have not been live-verified here. The first Actions run is the verification gate.
+## Verified in the repository
+- **Live collection evidence:** GitHub Actions run [46266722261](https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46266722261) completed successfully for 2026-11-26 and the workflow reported all five configured sources passing the current Stage 1 checks.
+- **Offline Python tests:** the Python test workflow completed successfully with 11 tests in the run recorded at [46266667632](https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46266667632).
+- **MTO parser:** the observed type-20 record shape is validated as seven fields. This is a structural check, not proof that every business field is correct.
+- **Android archive integrity:** the importer now requires a non-empty ZIP, manifest.json, a successful validation_summary.json, and a matching SHA-256 for every successful source listed in the manifest. Android CI is added to compile, run importer unit tests and publish a debug APK artifact; its first run must pass before Android is considered verified.
+
+## Remaining limitations
+- **NSE URL drift:** the successful run proves the configured URLs worked for 2026-11-26. It does not guarantee future URL stability or availability on every trading day.
 - **No NSE holiday calendar:** Stage 1 skips weekends only. A weekday holiday or delayed publication may cause the resolver to step back to an earlier weekday, up to the candidate limit.
-- **Same-date gate:** Every source must validate for the same candidate date. Mixed-date packages are not allowed.
-- **No semantic report validation:** Checks cover payload type, ZIP integrity, required header tokens and row count. They do not validate every field value, contract, expiry, symbol, series or exchange business rule.
-- **MTO format uncertainty:** Security-wise Deliverable is treated as a loosely specified CSV-like DAT payload. Its modern delimiter and header format must be confirmed from an official sample.
-- **No fabricated data:** Missing sources are not reconstructed, substituted or silently passed.
-- **Mocked tests only:** Offline tests validate program logic, not NSE connectivity or current report formats.
-- **Android is offline/local:** The app imports a daily ZIP selected by the user. It does not download from NSE or GitHub, and it does not repeat the full NSE semantic validation.
-- **No Stage 2 analysis:** No seller footprint, support/resistance, positioning shift or seller-exit risk calculation is implemented.
-- **No trading functionality:** This project does not submit orders or provide investment advice.
+- **Same-date gate:** every source must validate for the same candidate date. Mixed-date packages are not allowed.
+- **Limited semantic validation:** checks cover payload type, ZIP integrity, configured header tokens, row count and the observed MTO record shape. They do not validate every field value, contract, expiry, symbol, series or exchange business rule.
+- **No fabricated data:** missing sources are not reconstructed, substituted or silently passed.
+- **Mocked tests:** Python unit tests validate program logic, not NSE connectivity. The successful live run is separate evidence for the selected date only.
+- **Android is offline/local:** the app imports a user-selected daily ZIP. It does not download from NSE or GitHub and does not repeat the full NSE semantic validation.
+- **Historical batch not implemented:** the 22-session historical collection (17 prior sessions + 4 recent sessions + selected EOD session, plus any separately approved buffer date) is not part of this single-date Stage 1 workflow.
+- **No Stage 2 analysis:** seller footprints, support/resistance zones, positioning shifts and seller-exit risk calculations are not implemented.
+- **No trading functionality:** this project does not submit orders or provide investment advice.
+
+## Audit boundary
+The new repository cannot prove that the separate legacy MarketIntelligence repository was never modified. That requires a trusted pre-audit commit SHA or dated snapshot to compare against. No claim of an independently verified zero-change audit is made here.
