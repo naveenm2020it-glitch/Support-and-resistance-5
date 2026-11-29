@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,7 +26,9 @@ import com.niftyseller.footprint.model.SessionFootprint
 import com.niftyseller.footprint.orchestrator.DownloadOrchestrator
 import kotlinx.coroutines.launch
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,6 +52,7 @@ private fun RootScreen() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AutoDownloadScreen() {
     val scope = rememberCoroutineScope()
@@ -56,16 +60,45 @@ private fun AutoDownloadScreen() {
     var expiryInput by remember { mutableStateOf("") }
     var sessionsInput by remember { mutableStateOf(AppConfig.DEFAULT_SESSIONS.toString()) }
     var state by remember { mutableStateOf<DownloadState>(DownloadState.Idle) }
+    var showEndDatePicker by remember { mutableStateOf(false) }
+    var showExpiryPicker by remember { mutableStateOf(false) }
     val busy = state is DownloadState.Downloading || state is DownloadState.Filtering || state is DownloadState.Resolving
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("Download verified daily Releases from GitHub", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(endDateInput, { endDateInput = it }, label = { Text("End date (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            value = endDateInput,
+            onValueChange = {},
+            label = { Text("End date (YYYY-MM-DD)") },
+            readOnly = true,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().clickable { showEndDatePicker = true }
+        )
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(expiryInput, { expiryInput = it }, label = { Text("Option expiry (YYYY-MM-DD / DD-MMM-YYYY)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = expiryInput,
+                onValueChange = { expiryInput = it },
+                label = { Text("Option expiry (YYYY-MM-DD / DD-MMM-YYYY)") },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = { showExpiryPicker = true }) { Text("Calendar") }
+        }
+        Text(
+            "Select the actual NSE expiry date. No weekday-based expiry is assumed.",
+            style = MaterialTheme.typography.bodySmall
+        )
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(sessionsInput, { sessionsInput = it }, label = { Text("Sessions (default ${AppConfig.DEFAULT_SESSIONS})") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            value = sessionsInput,
+            onValueChange = { sessionsInput = it },
+            label = { Text("Sessions (default ${AppConfig.DEFAULT_SESSIONS})") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth()
+        )
         Spacer(Modifier.height(12.dp))
         Button(onClick = {
             val end = FootprintFilter.parseDate(endDateInput)
@@ -73,14 +106,18 @@ private fun AutoDownloadScreen() {
             val count = sessionsInput.toIntOrNull()
             if (end == null || expiry == null || count == null || count !in 1..100) {
                 state = DownloadState.Error("Enter valid dates and a session count from 1 to 100.")
+            } else if (expiry.isBefore(end)) {
+                state = DownloadState.Error("Expiry date cannot be before the End date.")
             } else {
                 state = DownloadState.Resolving("Starting…")
                 scope.launch { state = DownloadOrchestrator().run(end, expiry, count) { state = it } }
             }
-        }, enabled = !busy) { Text(if (busy) "Working…" else "Download & Analyze") }
+        }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Text(if (busy) "Working…" else "Download & Analyze")
+        }
         Spacer(Modifier.height(12.dp))
         when (val current = state) {
-            is DownloadState.Idle -> Text("Enter an end date and expiry to begin.")
+            is DownloadState.Idle -> Text("Select an end date and actual option expiry to begin.")
             is DownloadState.Resolving -> Text(current.message)
             is DownloadState.Downloading -> {
                 Text("Downloading ${current.done + 1}/${current.total}: ${current.currentDate}")
@@ -93,6 +130,43 @@ private fun AutoDownloadScreen() {
             is DownloadState.Error -> Text(current.message, color = MaterialTheme.colorScheme.error)
             is DownloadState.Done -> ResultsView(current.sessions, current.skipped)
         }
+    }
+
+    if (showEndDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = LocalDate.parse(endDateInput).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showEndDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let {
+                        endDateInput = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()
+                    }
+                    showEndDatePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { showEndDatePicker = false }) { Text("Cancel") } }
+        ) { DatePicker(state = datePickerState) }
+    }
+
+    if (showExpiryPicker) {
+        val initialExpiry = FootprintFilter.parseDate(expiryInput) ?: LocalDate.now()
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialExpiry.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showExpiryPicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let {
+                        expiryInput = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()
+                    }
+                    showExpiryPicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { showExpiryPicker = false }) { Text("Cancel") } }
+        ) { DatePicker(state = datePickerState) }
     }
 }
 
