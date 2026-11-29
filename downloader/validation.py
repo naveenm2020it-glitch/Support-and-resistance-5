@@ -45,73 +45,80 @@ def _check_csv_text(text: str, required_tokens: Sequence[str], result: Validatio
         return
 
     dialect = _dialect(text)
-    reader = csv.reader(io.StringIO(text), dialect)
-    try:
-        header = next(reader)
-    except StopIteration:
-        result.add("empty CSV")
+    rows = list(csv.reader(io.StringIO(text), dialect))
+    header_index = None
+    for index, row in enumerate(rows[:15]):
+        joined = " ".join(part.strip() for part in row)
+        if all(token in joined for token in required_tokens):
+            header_index = index
+            break
+
+    if header_index is None:
+        result.header = ",".join(part.strip() for part in (rows[0] if rows else []))[:500]
+        result.add(f"required column header not found in first 15 rows: {list(required_tokens)}")
+        result.diagnostic = (
+            f"delimiter={repr(dialect.delimiter)}\\n"
+            f"first_data_rows={_sample_lines(text, 8)}"
+        )[:3000]
         return
 
+    header = rows[header_index]
     result.header = ",".join(part.strip() for part in header)[:500]
-    joined = " ".join(part.strip() for part in header)
-    missing = [token for token in required_tokens if token not in joined]
-    if missing:
-        result.add(f"missing header tokens: {missing}")
-
-    rows = []
-    for row in reader:
-        if any(cell.strip() for cell in row):
-            rows.append(row)
-            if len(rows) >= 3:
-                break
-    result.rows = sum(1 for _ in csv.reader(io.StringIO(text), dialect)) - 1
+    data_rows = [row for row in rows[header_index + 1:] if any(cell.strip() for cell in row)]
+    result.rows = len(data_rows)
     result.diagnostic = (
-        f"delimiter={repr(dialect.delimiter)}\n"
-        f"parsed_header={result.header}\n"
-        f"first_data_rows={_sample_lines(text, 4)}"
+        f"delimiter={repr(dialect.delimiter)}\\n"
+        f"header_row_index={header_index}\\n"
+        f"parsed_header={result.header}\\n"
+        f"first_data_rows={repr(data_rows[:3])[:1800]}"
     )[:3000]
     if result.rows < 1:
         result.add("CSV has a header but zero data rows")
 
-
 def _check_mto_text(text: str, result: ValidationResult) -> None:
-    """Inspect MTO record types and retain a small sample for format diagnosis."""
+    """Validate NSE MTO type-20 records: security code is split into two fields."""
     if not text.strip():
         result.add("empty MTO payload")
         return
 
-    sample = "\n".join(text.splitlines()[:30])
+    sample = "\\n".join(text.splitlines()[:30])
     dialect = _dialect(sample)
     parsed = list(csv.reader(io.StringIO(text), dialect))
     data_rows = [
         [cell.strip() for cell in row]
         for row in parsed
-        if row and row[0].strip().lstrip("\ufeff") == "20"
+        if row and row[0].strip().lstrip("\\ufeff") == "20"
     ]
 
-    result.header = "MTO record-type 20 (security delivery rows)"
+    result.header = "MTO type-20: record type, serial, security code, series, traded qty, deliverable qty, delivery percent"
     result.rows = len(data_rows)
     result.diagnostic = (
-        f"delimiter={repr(dialect.delimiter)}\n"
-        f"first_lines={_sample_lines(text, 8)}\n"
+        f"delimiter={repr(dialect.delimiter)}\\n"
+        f"first_lines={_sample_lines(text, 8)}\\n"
         f"first_type20_rows={repr(data_rows[:3])[:1800]}"
     )[:3000]
     if not data_rows:
         result.add("MTO contains no record-type 20 security data rows")
         return
 
+    def is_number(value: str) -> bool:
+        try:
+            float(value.replace(",", "").strip())
+            return True
+        except ValueError:
+            return False
+
     malformed = [
         row for row in data_rows[:100]
-        if len(row) < 6 or not row[2]
-        or not row[3].replace(",", "").isdigit()
-        or not row[4].replace(",", "").isdigit()
+        if len(row) != 7 or not row[2] or not row[3]
+        or not is_number(row[4]) or not is_number(row[5]) or not is_number(row[6])
     ]
     if malformed:
         result.add(
-            "MTO type-20 rows do not match the expected six-field numeric layout; "
+            "MTO type-20 rows do not match the seven-field NSE layout "
+            "(security code, series, traded quantity, deliverable quantity, delivery percent); "
             f"sample field counts={[len(row) for row in malformed[:5]]}"
         )
-
 
 def validate_zip_bytes(data: bytes, spec) -> ValidationResult:
     result = ValidationResult(ok=True)
