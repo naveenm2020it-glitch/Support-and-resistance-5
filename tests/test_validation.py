@@ -31,9 +31,11 @@ def test_zip_missing_header_token():
     assert not result.ok and "TtlTradgVol" in " ".join(result.errors)
 
 
-def test_csv_valid():
-    result = validate_csv_bytes(b"Client Type,Future Index Long\nFII,1000\n", _spec("participant_oi"))
-    assert result.ok and result.rows == 1 and "first_data_rows=" in result.diagnostic
+def test_csv_valid_with_nse_title_preamble():
+    payload = (b'Participant wise Open Interest as on Nov 26,2026"",,,,,\n'
+               b"Client Type,Future Index Long\nFII,1000\n")
+    result = validate_csv_bytes(payload, _spec("participant_oi"))
+    assert result.ok and result.rows == 1 and "header_row_index=1" in result.diagnostic
 
 
 def test_csv_rejects_html():
@@ -45,11 +47,12 @@ def test_csv_rejects_header_only():
     assert not result.ok and result.rows == 0
 
 
-def test_mto_captures_actual_record_shape_without_weakening_validation():
-    mto = "10,MTO,26112026,123456,2\n20,1,RELIANCE,1000,800,80.00\n"
+def test_mto_validates_actual_seven_field_nse_record():
+    mto = ("10,MTO,26112026,123456,2\n"
+           "20,1,RELIANCE,EQ,1000,800,80.00\n")
     result = validate_mto_bytes(mto.encode(), _spec("security_deliverable"))
     assert result.ok and result.rows == 1
-    assert "first_type20_rows=" in result.diagnostic
+    assert "seven-field NSE layout" in result.header
 
 
 def test_mto_rejects_missing_security_rows():
