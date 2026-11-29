@@ -16,7 +16,7 @@ Five sources are configured in downloader/config.py. A successful collection req
 |---|---|
 | cm_udiff | https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{yyyymmdd}_F_0000.csv.zip |
 | fo_udiff | https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_{yyyymmdd}_F_0000.csv.zip |
-| participant_oi | https://archives.nseindia.com/content/nsccl/fao_participant_oi_{ddmmyyyy}.csv |
+| participant_oi | https://nsearchives.nseindia.com/content/fo/fao_participant_oi_{ddmmyyyy}.csv (primary); https://nsearchives.nseindia.com/content/fo/faoparticipantwiseopeninterest{ddmmyyyy}.csv (fallback); https://archives.nseindia.com/content/nsccl/fao_participant_oi_{ddmmyyyy}.csv (fallback) |
 | full_bhavcopy | https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_{ddmmyyyy}.csv |
 | security_deliverable | https://nsearchives.nseindia.com/archives/equities/mto/MTO_{ddmmyyyy}.DAT |
 
@@ -28,7 +28,7 @@ Five sources are configured in downloader/config.py. A successful collection req
 
 ## Validation notes
 
-- Participant-wise OI is fetched from the NSE archives host under the NSCCL content path.
+- Participant-wise OI uses the PDF-specified NSE FO archive URL first, followed by the documented NSE FO alternate filename and the previously configured NSCCL archive path.
 - MTO is a record-oriented DAT report, not a CSV with a conventional SYMBOL/DELIV_QTY header. The validator checks the observed type-20 data-record structure and rejects metadata-only files and HTML error pages.
 - The validators check configured header tokens, minimum data-row count, ZIP integrity and payload type. They do not validate every business field or every exchange rule.
 
