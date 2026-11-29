@@ -1,102 +1,97 @@
 # NIFTY Seller Footprint Research
 
-Stage 1 foundation for collecting, validating, packaging and locally importing official NSE end-of-day reports.
+Clean, staged research project for NSE NIFTY option-seller positioning. Stage 1 collects and validates official NSE EOD files; later stages analyse only verified source data.
 
-## Stage 1 scope
+## Stages
 
-- Download five configured NSE report sources for one common trading date.
-- Retry transient network and server failures; do not retry permanent HTTP errors.
-- Reject HTML error pages, corrupt ZIP files, missing CSV header tokens and empty datasets.
-- Package validated original source files with SHA-256 checksums, a manifest and a validation summary.
-- Run from GitHub Actions on weekdays or manually for a supplied date.
-- Import a daily package ZIP into the Android app for an integrity and file-content preview.
+| Stage | Scope | Status |
+|---|---|---|
+| 1 | Download, validate and package five NSE EOD sources for one common trade date; Android ZIP integrity inspection | Core Python collection, release and Android build verified; release-ZIP-on-device acceptance check remains |
+| 2 | Seller-footprint analytics from verified Stage 1 and historical source files | Not started |
+| 3 | Walk-forward validation of Stage 2 signals | Not started |
 
-This repository intentionally does not implement seller-footprint calculations, support/resistance derivation, predictions, or other Stage 2/3 analysis. It does not place trades or provide investment advice.
+Stage 1 must not be treated as complete until every acceptance criterion in [docs/STAGE1.md](docs/STAGE1.md) is evidenced. Stage 2 must not start before that gate is approved.
+
+## Stage 1 data sources
+
+See [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md). The five configured sources are CM UDiFF Common Bhavcopy, FO UDiFF Common Bhavcopy, Participant-wise OI, Full Bhavcopy and Security-wise Deliverable (MTO). The downloader requires all five to validate for one common trade date.
+
+## How it runs
+
+- **GitHub Actions** runs at 20:00 IST Monday–Friday and supports manual dispatch.
+- A successful run packages the five original source files, manifest.json and validation_summary.json into one dated ZIP.
+- A diagnostic workflow artifact is uploaded for every run and retained for 30 days.
+- A GitHub Release is created or updated only after all five sources pass for the same date. The Release includes the ZIP and both JSON files.
+- **Android app** imports a user-selected ZIP locally through the system file picker. It verifies archive/manifest checksums and previews CSV content. It does not fetch NSE data.
+
+## Current verification evidence
+
+- Live five-source collection for 2026-11-26: [Actions run 46266722261](https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46266722261). All five source logs report OK for the same date; a Release with the ZIP and two JSON assets was published.
+- Python offline suite: [Actions run 46266722261](https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46266722261) — 11 tests passed.
+- Android importer unit tests, debug APK build and APK artifact upload: [Android Build run 46268328251](https://github.com/naveenm2020it-glitch/Support-and-resistance-5/actions/runs/46268328251) — successful.
+
+The Android CI result proves the project builds and its importer unit tests pass. It does not by itself prove that the published NSE Release ZIP has been imported on a physical Android device and that its displayed entries have been compared with the live Release manifest. That acceptance check remains open.
 
 ## Repository layout
 
 ~~~text
 .
-├── README.md
-├── LICENSE
-├── .gitignore
-├── requirements.txt
+├── .github/workflows/
+│   ├── android-build.yml
+│   ├── nse-stage1.yml
+│   └── python-tests.yml
+├── android/
+│   ├── app/src/main/java/com/niftyseller/footprint/
+│   │   ├── MainActivity.kt
+│   │   └── importer/
+│   │       ├── ImportModels.kt
+│   │       └── ZipImporter.kt
+│   ├── app/src/main/res/values/{strings.xml,themes.xml}
+│   ├── app/src/test/java/com/niftyseller/footprint/importer/ZipImporterTest.kt
+│   ├── app/build.gradle.kts
+│   ├── build.gradle.kts
+│   ├── gradle.properties
+│   └── settings.gradle.kts
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── DATA_SOURCES.md
-│   ├── STAGE1.md
-│   └── LIMITATIONS.md
+│   ├── LIMITATIONS.md
+│   ├── MERGE_PROCEDURE.md
+│   └── STAGE1.md
 ├── downloader/
 │   ├── __init__.py
 │   ├── config.py
-│   ├── retry.py
-│   ├── validation.py
+│   ├── nse_downloader.py
 │   ├── packaging.py
-│   └── nse_downloader.py
+│   ├── retry.py
+│   └── validation.py
 ├── tests/
 │   ├── __init__.py
-│   ├── test_validation.py
+│   ├── test_downloader_flow.py
 │   ├── test_packaging.py
-│   └── test_downloader_flow.py
-├── .github/
-│   └── workflows/
-│       └── nse-stage1.yml
-└── android/
-    ├── settings.gradle.kts
-    ├── build.gradle.kts
-    ├── gradle.properties
-    └── app/
-        ├── build.gradle.kts
-        └── src/main/
-            ├── AndroidManifest.xml
-            ├── res/values/strings.xml
-            ├── res/values/themes.xml
-            └── java/com/niftyseller/footprint/
-                ├── MainActivity.kt
-                └── importer/
-                    ├── ZipImporter.kt
-                    └── ImportModels.kt
+│   └── test_validation.py
+├── .gitignore
+├── LICENSE
+├── README.md
+└── requirements.txt
 ~~~
 
-## Run the downloader locally
-
-Python 3.11 or later is recommended.
+## Local use (optional)
 
 ~~~bash
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-python -m downloader.nse_downloader
-~~~
-
-To request a particular date (the downloader may step back over earlier weekdays until it finds one date for which every source validates):
-
-~~~bash
-python -m downloader.nse_downloader --date 2026-11-27 --out-dir out
-~~~
-
-Run the offline test suite:
-
-~~~bash
 pytest -q
+python -m downloader.nse_downloader --out-dir out
 ~~~
 
-A successful run writes a dated ZIP, manifest, validation summary and resolved-date marker under out/. An unsuccessful run writes FAILED and a diagnostic validation_summary.json. Incomplete source files are kept in a temporary working directory and are not included in the published output.
+To request a date explicitly, use --date YYYY-MM-DD. The resolver may step back through candidate weekdays until it finds a date for which all five sources validate. It must never combine reports from different dates.
 
-## GitHub Actions
+## Data integrity and project boundaries
 
-Open Actions and run “NSE Stage 1 Downloader”, optionally supplying target_date as YYYY-MM-DD. The workflow also runs at 20:00 India Standard Time, Monday to Friday. Successful collection publishes a date-tagged GitHub Release; every run uploads a 30-day diagnostic artifact.
+Only original responses from the configured NSE URLs are packaged. The downloader must not synthesize rows, reconstruct missing reports, substitute fields, mix dates or silently pass failed sources. SHA-256 values identify the downloaded bytes.
 
-The first live workflow run is the verification gate for the five configured NSE URL patterns. These patterns were not verified against live NSE from the environment used to prepare the Stage 1 source document. See docs/DATA_SOURCES.md.
+Stage 1 validation is structural, not a guarantee that every field is semantically correct. The 22-session historical collection, option-chain analytics, CE/PE aggregation, seller footprints, S1/S2/R1/R2 zones, positioning shifts and seller-exit risk belong to later approved stages; they are not implemented here.
 
-## Android import
-
-Build the Android project from the android/ directory in Android Studio, then install the app. Download the validated daily ZIP from the GitHub Release and select it using Import ZIP. The app reads the package locally; it does not connect to NSE or GitHub.
-
-## Data integrity and use
-
-Only original responses from the configured NSE URLs are packaged. The downloader does not synthesize rows, replace missing fields, merge dates, or silently mark failed sources as successful. SHA-256 values identify the exact downloaded bytes.
-
-The Stage 1 validators check transport/file integrity, CSV headers and non-empty row counts. They do not prove that every row is semantically correct or that the report is the right report for a trading strategy. Review the manifest and validation summary before using any downloaded data.
-
-This software is a data-collection and file-inspection foundation, not a recommendation to buy or sell securities. Market data may be delayed, corrected, unavailable or subject to exchange terms.
+No predictions, trade execution or investment advice are provided. Do not modify the legacy MarketIntelligence repository. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md) and [docs/MERGE_PROCEDURE.md](docs/MERGE_PROCEDURE.md).
