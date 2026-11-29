@@ -9,14 +9,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ZipImporterTest {
+    private val keys = listOf("cm_udiff", "fo_udiff", "participant_oi", "full_bhavcopy", "security_deliverable")
+
     @Test
     fun verifiesManifestHashForEverySource() {
         val csv = "SYMBOL,SERIES,QTY\nNIFTY,XX,10\n"
-        val hash = sha256(csv.toByteArray())
-        val zip = createArchive(csv, hash)
+        val zip = createArchive(csv, sha256(csv.toByteArray()))
         val result = ZipImporter.importZip(zip)
         assertTrue(result.message, result.ok)
-        assertTrue(result.message.contains("verified 1 source SHA-256 hashes"))
+        assertTrue(result.message.contains("verified 5 source SHA-256 hashes"))
         zip.delete()
     }
 
@@ -44,11 +45,17 @@ class ZipImporterTest {
     }
 
     private fun createArchive(csv: String, expectedHash: String): File {
+        val hash = sha256(csv.toByteArray())
+        val sources = keys.joinToString(",") { key ->
+            val sourceHash = if (key == "cm_udiff") expectedHash else hash
+            """{"key":"$key","ok":true,"file":"$key.csv","size":${csv.toByteArray().size},"sha256":"$sourceHash"}"""
+        }
+        val summarySources = keys.joinToString(",") { key -> """{"key":"$key","ok":true}""" }
+        val manifest = """{"trade_date":"2026-11-26","sources":[$sources]}"""
+        val summary = """{"trade_date":"2026-11-26","ok":true,"missing":[],"sources":[$summarySources]}"""
         val zip = File.createTempFile("stage1-import", ".zip")
-        val manifest = """{"trade_date":"2026-11-26","sources":[{"key":"sample","ok":true,"file":"nse.csv","sha256":"$expectedHash"}]}"""
-        val summary = """{"trade_date":"2026-11-26","ok":true,"sources":[{"key":"sample","ok":true}]}"""
         ZipOutputStream(zip.outputStream()).use { output ->
-            writeEntry(output, "raw/nse.csv", csv)
+            keys.forEach { key -> writeEntry(output, "raw/$key.csv", csv) }
             writeEntry(output, "manifest.json", manifest)
             writeEntry(output, "validation_summary.json", summary)
         }
