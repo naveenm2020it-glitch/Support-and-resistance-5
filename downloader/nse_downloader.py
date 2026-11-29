@@ -13,7 +13,7 @@ import requests
 from .config import SOURCES
 from .packaging import build_daily_zip
 from .retry import fetch_with_retry
-from .validation import validate_csv_bytes, validate_zip_bytes
+from .validation import validate_csv_bytes, validate_mto_bytes, validate_zip_bytes
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("nse_downloader")
@@ -51,6 +51,8 @@ def download_one(session, spec, trade_date: date, raw_dir: Path):
         validation = (
             validate_zip_bytes(data, spec)
             if spec.is_zip
+            else validate_mto_bytes(data, spec)
+            if spec.key == "security_deliverable"
             else validate_csv_bytes(data, spec)
         )
         if not validation.ok:
