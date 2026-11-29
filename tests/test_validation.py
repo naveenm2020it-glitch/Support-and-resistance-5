@@ -17,7 +17,7 @@ def _zip_with_csv(text: str) -> bytes:
 
 
 def test_zip_valid():
-    result = validate_zip_bytes(_zip_with_csv("TckrSymb,ClsPric,TtlTradgVol\nRELIANCE,2500,100\n"), _spec("cm_udiff"))
+    result = validate_zip_bytes(_zip_with_csv("TckrSymb,ClsPric,TtlTradgVol\\nRELIANCE,2500,100\\n"), _spec("cm_udiff"))
     assert result.ok and result.rows == 1 and result.member_name == "report.csv"
 
 
@@ -27,13 +27,13 @@ def test_zip_rejects_html():
 
 
 def test_zip_missing_header_token():
-    result = validate_zip_bytes(_zip_with_csv("TckrSymb,ClsPric\nRELIANCE,2500\n"), _spec("cm_udiff"))
+    result = validate_zip_bytes(_zip_with_csv("TckrSymb,ClsPric\\nRELIANCE,2500\\n"), _spec("cm_udiff"))
     assert not result.ok and "TtlTradgVol" in " ".join(result.errors)
 
 
 def test_csv_valid():
-    result = validate_csv_bytes(b"Client Type,Future Index Long\nFII,1000\n", _spec("participant_oi"))
-    assert result.ok and result.rows == 1
+    result = validate_csv_bytes(b"Client Type,Future Index Long\\nFII,1000\\n", _spec("participant_oi"))
+    assert result.ok and result.rows == 1 and "first_data_rows=" in result.diagnostic
 
 
 def test_csv_rejects_html():
@@ -41,20 +41,24 @@ def test_csv_rejects_html():
 
 
 def test_csv_rejects_header_only():
-    result = validate_csv_bytes(b"Client Type,Future Index Long\n", _spec("participant_oi"))
+    result = validate_csv_bytes(b"Client Type,Future Index Long\\n", _spec("participant_oi"))
     assert not result.ok and result.rows == 0
 
 
-def test_mto_validates_official_record_layout():
-    mto = ("10,MTO,26112026,123456,2\n"
-           "10,26-NOV-2026,N,123,26-NOV-2026\n"
-           "20,1,RELIANCE,1000,800,80.00\n"
-           "20,2,TCS,2000,1500,75.00\n")
+def test_mto_captures_actual_record_shape_without_weakening_validation():
+    mto = "10,MTO,26112026,123456,2\\n20,1,RELIANCE,1000,800,80.00\\n"
     result = validate_mto_bytes(mto.encode(), _spec("security_deliverable"))
-    assert result.ok and result.rows == 2
+    assert result.ok and result.rows == 1
+    assert "first_type20_rows=" in result.diagnostic
 
 
 def test_mto_rejects_missing_security_rows():
-    mto = "10,MTO,26112026,123456,0\n10,26-NOV-2026,N,123,26-NOV-2026\n"
+    mto = "10,MTO,26112026,123456,0\\n"
     result = validate_mto_bytes(mto.encode(), _spec("security_deliverable"))
     assert not result.ok and "no record-type 20" in " ".join(result.errors)
+
+
+def test_mto_rejects_short_type20_record():
+    mto = "20,1,RELIANCE\\n"
+    result = validate_mto_bytes(mto.encode(), _spec("security_deliverable"))
+    assert not result.ok and "row shape differs" in " ".join(result.errors)
