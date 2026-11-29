@@ -68,14 +68,24 @@ object ZipImporter {
         require(entries.isNotEmpty()) { "ZIP contains no files or is not a valid ZIP archive" }
         val manifestText = requireNotNull(manifest) { "manifest.json is missing" }
         val summaryText = requireNotNull(summary) { "validation_summary.json is missing" }
-        val summaryOk = JSONObject(summaryText).optBoolean("ok", false)
-        require(summaryOk) { "validation_summary.json does not report a successful collection" }
+        val summaryObject = JSONObject(summaryText)
+        require(summaryObject.optBoolean("ok", false)) { "validation_summary.json does not report a successful collection" }
+        require(summaryObject.getJSONArray("missing").length() == 0) { "validation_summary.json reports missing sources" }
 
-        val sources = JSONObject(manifestText).getJSONArray("sources")
+        val manifestObject = JSONObject(manifestText)
+        val tradeDate = manifestObject.optString("trade_date")
+        require(tradeDate.isNotBlank() && summaryObject.optString("trade_date") == tradeDate) {
+            "Manifest and validation summary trade dates do not match"
+        }
+        val sources = manifestObject.getJSONArray("sources")
+        val expectedKeys = setOf("cm_udiff", "fo_udiff", "participant_oi", "full_bhavcopy", "security_deliverable")
+        val seenKeys = mutableSetOf<String>()
         var verifiedSources = 0
         for (index in 0 until sources.length()) {
             val source = sources.getJSONObject(index)
-            if (!source.optBoolean("ok", false)) continue
+            val key = source.optString("key")
+            require(key in expectedKeys && seenKeys.add(key)) { "Unexpected or duplicate source key: $key" }
+            require(source.optBoolean("ok", false)) { "Manifest source failed validation: $key" }
             val expectedName = source.optString("file").takeIf { it.isNotBlank() }
                 ?: continue
             val expectedHash = source.optString("sha256").takeIf { it.isNotBlank() }
@@ -85,9 +95,13 @@ object ZipImporter {
             require(actualHash.equals(expectedHash, ignoreCase = true)) {
                 "SHA-256 mismatch for $expectedName"
             }
+            require(source.optLong("size", -1L) == entries.first { it.name.substringAfterLast('/') == expectedName }.size) {
+                "File size mismatch for $expectedName"
+            }
             verifiedSources++
         }
-        require(verifiedSources > 0) { "Manifest contains no verifiable source files" }
+        require(seenKeys == expectedKeys) { "Manifest must contain exactly the five configured NSE sources" }
+        require(verifiedSources == expectedKeys.size) { "Manifest does not contain five verifiable source files" }
 
         ImportResult(
             ok = true,
